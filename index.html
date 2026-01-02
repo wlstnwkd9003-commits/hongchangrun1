@@ -1,0 +1,1029 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>ARMY RUNNER (DAY + BGM + CHARACTER SELECT)</title>
+  <style>
+    html, body { margin:0; height:100%; background:#bfe7ff; overflow:hidden; }
+    canvas { display:block; margin:0 auto; background:#cfefff; touch-action:manipulation; }
+
+    .hud{
+      position:fixed; left:12px; top:10px; z-index:5;
+      color:#0b2230; font:14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      user-select:none; opacity:.95;
+      background:rgba(255,255,255,.58); padding:10px 12px; border-radius:12px;
+      backdrop-filter:blur(8px); box-shadow:0 8px 24px rgba(0,0,0,.10);
+    }
+    .hud b{ color:#00131d; }
+
+    /* ===== Start / Character Select Overlay ===== */
+    .overlay{
+      position:fixed; inset:0; z-index:10;
+      display:flex; align-items:center; justify-content:center;
+      background:linear-gradient(180deg, rgba(255,255,255,.85), rgba(255,255,255,.55));
+      backdrop-filter:blur(8px);
+    }
+    .panel{
+      width:min(860px, calc(100vw - 28px));
+      border-radius:18px;
+      background:rgba(255,255,255,.8);
+      box-shadow:0 18px 50px rgba(0,0,0,.18);
+      padding:18px 18px 16px;
+    }
+    .title{
+      font:800 26px/1.15 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color:#0b2230; margin:2px 0 6px;
+      letter-spacing:-0.2px;
+    }
+    .sub{
+      font:14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color:rgba(0,30,40,.78);
+      margin:0 0 14px;
+    }
+    .row{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:12px;
+    }
+    .card{
+      border:1px solid rgba(0,0,0,.08);
+      border-radius:16px;
+      padding:12px;
+      background:rgba(255,255,255,.75);
+      cursor:pointer;
+      transition:transform .08s ease, box-shadow .08s ease, border-color .08s ease;
+      display:flex; gap:12px; align-items:center;
+    }
+    .card:hover{
+      transform:translateY(-1px);
+      border-color:rgba(0,0,0,.14);
+      box-shadow:0 10px 26px rgba(0,0,0,.12);
+    }
+    .thumb{
+      width:86px; height:86px; border-radius:14px;
+      background:rgba(0,0,0,.06);
+      display:flex; align-items:center; justify-content:center;
+      overflow:hidden;
+      flex:0 0 auto;
+    }
+    .thumb img{ width:100%; height:100%; object-fit:contain; image-rendering:auto; }
+    .meta{
+      flex:1 1 auto;
+    }
+    .meta .name{
+      font:800 16px/1.2 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color:#00131d;
+      margin:0 0 6px;
+    }
+    .meta .hint{
+      font:13px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color:rgba(0,30,40,.74);
+      margin:0;
+    }
+    .foot{
+      margin-top:12px;
+      display:flex; gap:10px; align-items:center; justify-content:space-between;
+      color:rgba(0,30,40,.68);
+      font:13px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    .kbd{
+      display:inline-block; padding:2px 7px; border-radius:8px;
+      background:rgba(0,0,0,.06); border:1px solid rgba(0,0,0,.08);
+      font-weight:700;
+    }
+
+    @media (max-width:560px){
+      .row{ grid-template-columns:1fr; }
+      .thumb{ width:74px; height:74px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <b>점프:</b> Space / ↑ / 클릭/터치 (2단)<br/>
+    <b>슬라이드:</b> ↓ / S / Shift (누르고 유지)<br/>
+    <b>SFX:</b> M 키 토글<br/>
+    <b>BGM:</b> B 토글 / 1,2 선택 / [ , ] 볼륨<br/>
+    <b>캐릭터:</b> C 키로 선택 화면<br/>
+    <b>재시작:</b> R
+  </div>
+
+  <!-- Character Select Overlay -->
+  <div id="overlay" class="overlay">
+    <div class="panel" role="dialog" aria-modal="true">
+      <div class="title">캐릭터 선택</div>
+      <p class="sub">아래 캐릭터 중 하나를 선택하면 게임이 시작됩니다. (처음 선택/터치가 오디오도 활성화해요)</p>
+
+      <div class="row">
+        <div class="card" id="pick1" tabindex="0">
+          <div class="thumb"><img id="img1" alt="player01" /></div>
+          <div class="meta">
+            <div class="name">캐릭터 1</div>
+            <p class="hint"><span class="kbd">1</span> 키로도 선택 가능</p>
+          </div>
+        </div>
+
+        <div class="card" id="pick2" tabindex="0">
+          <div class="thumb"><img id="img2" alt="player02" /></div>
+          <div class="meta">
+            <div class="name">캐릭터 2</div>
+            <p class="hint"><span class="kbd">2</span> 키로도 선택 가능</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="foot">
+        <div>파일: <span class="kbd">player01.png</span>, <span class="kbd">player02.png</span> (같은 폴더)</div>
+        <div>단축키: <span class="kbd">1</span> / <span class="kbd">2</span></div>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="c"></canvas>
+
+<script>
+(() => {
+  // =========================
+  // Canvas & Resize
+  // =========================
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+
+  function resize() {
+    const w = Math.min(window.innerWidth, 980);
+    const h = Math.min(window.innerHeight, 560);
+    canvas.width = Math.floor(w * devicePixelRatio);
+    canvas.height = Math.floor(h * devicePixelRatio);
+    canvas.style.width = w + "px";
+    canvas.style.height = h + "px";
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  // =========================
+  // Helpers
+  // =========================
+  const GROUND_Y_RATIO = 0.80;
+  const VW = () => parseFloat(canvas.style.width) || canvas.width / devicePixelRatio;
+  const VH = () => parseFloat(canvas.style.height) || canvas.height / devicePixelRatio;
+  const groundY = () => VH() * GROUND_Y_RATIO;
+
+  const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+  const aabb = (ax, ay, aw, ah, bx, by, bw, bh) =>
+    ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+
+  // seed RNG
+  let seed = Date.now() % 2147483647;
+  function rand() {
+    seed = (seed * 48271) % 2147483647;
+    return (seed - 1) / 2147483646;
+  }
+
+  // =========================
+  // Overlay / Character Select
+  // =========================
+  const overlay = document.getElementById("overlay");
+  const pick1 = document.getElementById("pick1");
+  const pick2 = document.getElementById("pick2");
+  const img1 = document.getElementById("img1");
+  const img2 = document.getElementById("img2");
+
+  // ✅ 캐릭터 이미지 파일명
+  const PLAYER_FILES = ["player01.png", "player02.png"];
+  img1.src = PLAYER_FILES[0];
+  img2.src = PLAYER_FILES[1];
+
+  let mode = "menu"; // "menu" | "play"
+
+  function showMenu() {
+    mode = "menu";
+    overlay.style.display = "flex";
+    // BGM은 계속 켜두고 싶으면 아래 주석 해제
+    // bgmStop();
+  }
+  function hideMenu() {
+    overlay.style.display = "none";
+  }
+
+  // =========================
+  // Sprite Images
+  // =========================
+  function loadImg(src) {
+    const img = new Image();
+    img.src = src;
+    return img;
+  }
+  function imgReady(img) {
+    return img && img.complete && img.naturalWidth > 0;
+  }
+
+  const SPRITES = {
+    player: loadImg(PLAYER_FILES[0]), // default
+    mine:   loadImg("mine.png"),
+    drum:   loadImg("drum.png"),
+    drone:  loadImg("drone.png"),
+  };
+
+  function setPlayerSprite(fileName) {
+    SPRITES.player = loadImg(fileName);
+  }
+
+  // =========================
+  // WebAudio SFX
+  // =========================
+  let audioCtx = null;
+  let muted = false; // SFX mute
+
+  function ensureAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(()=>{});
+  }
+
+  function playTone({type="square", f=440, f2=null, dur=0.08, gain=0.08, attack=0.003, release=0.03, detune=0, noise=false}) {
+    if (muted) return;
+    ensureAudio();
+    const t0 = audioCtx.currentTime;
+
+    const out = audioCtx.createGain();
+    out.gain.setValueAtTime(0.0001, t0);
+    out.gain.linearRampToValueAtTime(gain, t0 + attack);
+    out.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + release);
+    out.connect(audioCtx.destination);
+
+    if (noise) {
+      const bufferSize = Math.floor(audioCtx.sampleRate * (dur + release));
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * 0.9;
+
+      const src = audioCtx.createBufferSource();
+      src.buffer = buffer;
+
+      const hp = audioCtx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.setValueAtTime(500, t0);
+
+      src.connect(hp);
+      hp.connect(out);
+      src.start(t0);
+      src.stop(t0 + dur + release);
+      return;
+    }
+
+    const osc = audioCtx.createOscillator();
+    osc.type = type;
+    osc.detune.setValueAtTime(detune, t0);
+    osc.frequency.setValueAtTime(f, t0);
+    if (f2 != null) osc.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+
+    const lp = audioCtx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(1800, t0);
+
+    osc.connect(lp);
+    lp.connect(out);
+    osc.start(t0);
+    osc.stop(t0 + dur + release);
+  }
+
+  const SFX = {
+    jump()        { playTone({type:"square", f:520, f2:760, dur:0.06, gain:0.07}); },
+    doubleJump()  { playTone({type:"square", f:680, f2:980, dur:0.07, gain:0.08}); },
+    slide()       { playTone({type:"sawtooth", f:180, f2:120, dur:0.10, gain:0.06}); },
+    coin()        { playTone({type:"triangle", f:880, f2:1320, dur:0.05, gain:0.06}); },
+    item()        { playTone({type:"triangle", f:420, f2:920, dur:0.12, gain:0.08}); },
+    hit()         { playTone({noise:true, dur:0.10, gain:0.10}); playTone({type:"sine", f:90, f2:55, dur:0.16, gain:0.08}); },
+  };
+
+  // =========================
+  // BGM (2 tracks)
+  // =========================
+  const BGM = {
+    enabled: true,
+    index: 0,
+    volume: 0.35,
+    a: new Audio("music01.mp3"),
+    b: new Audio("music02.mp3"),
+    unlocked: false,
+  };
+
+  for (const el of [BGM.a, BGM.b]) {
+    el.loop = true;
+    el.preload = "auto";
+    el.volume = BGM.volume;
+  }
+
+  function bgmCurrent() { return BGM.index === 0 ? BGM.a : BGM.b; }
+  function bgmOther()   { return BGM.index === 0 ? BGM.b : BGM.a; }
+
+  async function bgmPlay() {
+    if (!BGM.enabled) return;
+    const cur = bgmCurrent();
+    const oth = bgmOther();
+    try { oth.pause(); } catch {}
+    cur.volume = BGM.volume;
+    try { await cur.play(); } catch {}
+  }
+  function bgmStop() {
+    for (const el of [BGM.a, BGM.b]) { try { el.pause(); } catch {} }
+  }
+  function bgmToggle() {
+    BGM.enabled = !BGM.enabled;
+    if (!BGM.enabled) bgmStop();
+    else bgmPlay();
+  }
+  function bgmSelect(idx) {
+    idx = idx === 1 ? 1 : 0;
+    if (BGM.index === idx) return;
+
+    const from = bgmCurrent();
+    const to = idx === 0 ? BGM.a : BGM.b;
+    BGM.index = idx;
+
+    if (!BGM.enabled) return;
+
+    const FADE = 450, steps = 15, stepMs = Math.max(10, Math.floor(FADE/steps));
+    to.volume = 0;
+    to.currentTime = 0;
+    to.play().catch(()=>{});
+
+    let i = 0;
+    const id = setInterval(() => {
+      i++;
+      const t = i/steps;
+      from.volume = BGM.volume * (1 - t);
+      to.volume = BGM.volume * t;
+      if (i >= steps) {
+        clearInterval(id);
+        try { from.pause(); from.currentTime = 0; } catch {}
+        to.volume = BGM.volume;
+      }
+    }, stepMs);
+  }
+  function bgmSetVolume(v) {
+    BGM.volume = clamp(v, 0, 1);
+    for (const el of [BGM.a, BGM.b]) el.volume = BGM.volume;
+  }
+
+  function unlockAllAudio() {
+    ensureAudio();
+    BGM.unlocked = true;
+    if (BGM.enabled) bgmPlay();
+  }
+
+  // =========================
+  // Game State
+  // =========================
+  const state = {
+    time: 0,
+    score: 0,
+    high: Number(localStorage.getItem("army_runner_high") || "0"),
+    gameOver: false,
+
+    speed: 380,
+    speedMax: 980,
+    baseAccel: 18,
+
+    spawnTimer: 0,
+    spawnInterval: 1.05,
+    minInterval: 0.55,
+
+    difficulty: 0,
+
+    shakeT: 0,
+    shakeAmp: 0,
+
+    heli: Array.from({length: 3}, () => ({ x: rand()*900, y: 40 + rand()*120, s: 22 + rand()*34 })),
+    watch: Array.from({length: 6}, () => ({ x: rand()*900, w: 18 + rand()*24, h: 40 + rand()*70 })),
+    clouds: Array.from({length: 7}, () => ({ x: rand()*1100, y: 30 + rand()*170, r: 18 + rand()*42, s: 10 + rand()*24 })),
+  };
+
+  // =========================
+  // Player
+  // =========================
+  const player = {
+    x: 130,
+    y: 0,
+    w: 46,
+    h: 58,
+
+    vy: 0,
+    gravity: 1900,
+    jumpPower: 650,
+
+    onGround: true,
+    jumpsLeft: 2,
+    jumpBuffer: 0,
+    jumpBufferMax: 0.10,
+
+    sliding: false,
+    slideHeld: false,
+    slideH: 36,
+    slideCooldown: 0,
+
+    invT: 0,
+    magnetT: 0,
+    dashT: 0
+  };
+
+  const currentPlayerH = () => (player.sliding ? player.slideH : player.h);
+  function playerHitbox() {
+    const h = currentPlayerH();
+    return { x: player.x + 7, y: player.y + 7, w: player.w - 14, h: h - 10 };
+  }
+
+  // =========================
+  // Entities
+  // =========================
+  const obstacles = [];
+  const coins = [];
+  const items = [];
+  const particles = [];
+  let collectedCoinScore = 0;
+
+  function addParticles(x, y, n, spd, lifeMin, lifeMax) {
+    for (let i = 0; i < n; i++) {
+      const a = rand() * Math.PI * 2;
+      const s = spd * (0.35 + rand() * 0.65);
+      particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: 2 + rand() * 3, life: lifeMin + rand() * (lifeMax - lifeMin) });
+    }
+  }
+  function shake(amp, time) {
+    state.shakeAmp = Math.max(state.shakeAmp, amp);
+    state.shakeT = Math.max(state.shakeT, time);
+  }
+
+  // 0: mine(점프), 1: drum(큰 장애물), 2: drone(슬라이드)
+  function spawnObstaclePack() {
+    const choose = rand();
+    const baseGap = 220 + rand() * 240;
+    const x0 = VW() + baseGap;
+
+    let t;
+    if (choose < 0.48) t = 0;
+    else if (choose < 0.78) t = 2;
+    else t = 1;
+
+    let w = 28 + Math.floor(rand() * 24);
+    let h = 30 + Math.floor(rand() * 44);
+    let y = groundY() - h;
+
+    if (t === 1) {
+      w = 38 + Math.floor(rand() * 32);
+      h = 70 + Math.floor(rand() * 60);
+      y = groundY() - h;
+    }
+    if (t === 2) {
+      w = 34 + Math.floor(rand() * 34);
+      h = 24 + Math.floor(rand() * 22);
+      const fly = 46 + rand() * 34;
+      y = groundY() - (player.slideH + fly);
+    }
+
+    obstacles.push({ type: t, x: x0, y, w, h, shrink: 7 });
+
+    if (rand() < 0.58) {
+      const count = 4 + Math.floor(rand() * 5);
+      const baseY = groundY() - (120 + rand() * 90);
+      for (let i = 0; i < count; i++) {
+        coins.push({ x: x0 + 40 + i * 28, y: baseY + Math.sin(i * 0.7) * 10, r: 8 });
+      }
+    }
+
+    if (rand() < 0.12) {
+      const kind = rand();
+      const type = kind < 0.34 ? "shield" : kind < 0.67 ? "magnet" : "dash";
+      items.push({ type, x: x0 + 120 + rand() * 220, y: groundY() - (150 + rand() * 110), r: 12 });
+    }
+  }
+
+  // =========================
+  // Reset / Start / Game Over
+  // =========================
+  function reset() {
+    state.time = 0;
+    state.score = 0;
+    state.gameOver = false;
+    state.speed = 380;
+    state.spawnTimer = 0;
+    state.spawnInterval = 1.05;
+    state.difficulty = 0;
+    state.shakeT = 0; state.shakeAmp = 0;
+
+    collectedCoinScore = 0;
+
+    player.y = groundY() - player.h;
+    player.vy = 0;
+    player.onGround = true;
+    player.jumpsLeft = 2;
+    player.jumpBuffer = 0;
+    player.sliding = false;
+    player.slideHeld = false;
+    player.slideCooldown = 0;
+
+    player.invT = 0; player.magnetT = 0; player.dashT = 0;
+
+    obstacles.length = 0; coins.length = 0; items.length = 0; particles.length = 0;
+
+    spawnObstaclePack();
+    spawnObstaclePack();
+  }
+
+  function startGame() {
+    reset();
+    mode = "play";
+    hideMenu();
+    if (BGM.unlocked && BGM.enabled) bgmPlay();
+  }
+
+  function gameOver() {
+    state.gameOver = true;
+    shake(14, 0.24);
+    addParticles(player.x + player.w * 0.5, player.y + currentPlayerH() * 0.6, 28, 340, 0.18, 0.48);
+    SFX.hit();
+
+    state.high = Math.max(state.high, state.score);
+    localStorage.setItem("army_runner_high", String(state.high));
+  }
+
+  // =========================
+  // Input
+  // =========================
+  function requestJump() {
+    if (mode !== "play") return;
+    if (!state.gameOver) player.jumpBuffer = player.jumpBufferMax;
+  }
+  function setSlide(on) {
+    if (mode !== "play") return;
+    player.slideHeld = on;
+  }
+
+  // overlay click handlers
+  function chooseCharacter(idx) {
+    unlockAllAudio();
+    setPlayerSprite(PLAYER_FILES[idx]);
+    startGame();
+  }
+  pick1.addEventListener("click", () => chooseCharacter(0));
+  pick2.addEventListener("click", () => chooseCharacter(1));
+  pick1.addEventListener("keydown", (e)=>{ if(e.key==="Enter"||e.key===" ") chooseCharacter(0); });
+  pick2.addEventListener("keydown", (e)=>{ if(e.key==="Enter"||e.key===" ") chooseCharacter(1); });
+
+  window.addEventListener("keydown", (e) => {
+    // 메뉴 상태 단축키
+    if (mode === "menu") {
+      if (e.code === "Digit1") { e.preventDefault(); chooseCharacter(0); return; }
+      if (e.code === "Digit2") { e.preventDefault(); chooseCharacter(1); return; }
+    }
+
+    // 공통: 오디오 언락
+    unlockAllAudio();
+
+    // 게임/설정 키
+    if (e.code === "Space" || e.code === "ArrowUp") { e.preventDefault(); requestJump(); }
+    if (e.code === "ArrowDown" || e.code === "KeyS" || e.code === "ShiftLeft" || e.code === "ShiftRight") setSlide(true);
+
+    if (e.code === "KeyR") {
+      if (mode === "play") reset();
+    }
+    if (e.code === "KeyC") {
+      showMenu();
+    }
+
+    // SFX/BGM
+    if (e.code === "KeyM") muted = !muted;
+    if (e.code === "KeyB") bgmToggle();
+    if (e.code === "Digit1") bgmSelect(0);
+    if (e.code === "Digit2") bgmSelect(1);
+    if (e.code === "BracketLeft") bgmSetVolume(BGM.volume - 0.05);
+    if (e.code === "BracketRight") bgmSetVolume(BGM.volume + 0.05);
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "ArrowDown" || e.code === "KeyS" || e.code === "ShiftLeft" || e.code === "ShiftRight") setSlide(false);
+  });
+
+  // touch: tap jump, long-press slide (게임 중만)
+  let pressTimer = null;
+  canvas.addEventListener("pointerdown", () => {
+    unlockAllAudio();
+    if (mode !== "play") return;
+    pressTimer = setTimeout(() => setSlide(true), 180);
+    requestJump();
+  });
+  canvas.addEventListener("pointerup", () => {
+    if (pressTimer) clearTimeout(pressTimer);
+    pressTimer = null;
+    setSlide(false);
+  });
+  canvas.addEventListener("pointercancel", () => {
+    if (pressTimer) clearTimeout(pressTimer);
+    pressTimer = null;
+    setSlide(false);
+  });
+
+  // 시작은 메뉴부터
+  showMenu();
+
+  // =========================
+  // Loop
+  // =========================
+  let last = performance.now();
+  requestAnimationFrame(function loop(now) {
+    const dt = Math.min((now - last) / 1000, 0.033);
+    last = now;
+
+    update(dt);
+    render();
+
+    requestAnimationFrame(loop);
+  });
+
+  function update(dt) {
+    // 메뉴에서는 배경만 살짝 움직이게(가벼운 연출)
+    if (mode !== "play") {
+      for (const c of state.clouds) {
+        c.x -= c.s * dt * 0.35;
+        if (c.x < -140) { c.x = VW() + 160; c.y = 30 + rand()*180; c.r = 18 + rand()*42; c.s = 10 + rand()*24; }
+      }
+      for (const h of state.heli) {
+        h.x -= h.s * dt * 0.35;
+        if (h.x < -120) { h.x = VW() + 120; h.y = 40 + rand()*140; h.s = 22 + rand()*34; }
+      }
+      return;
+    }
+
+    const gy = groundY();
+    if (state.gameOver) return;
+
+    state.time += dt;
+    state.difficulty = clamp(state.time / 120, 0, 1);
+
+    const dashBoost = player.dashT > 0 ? 420 : 0;
+    state.speed = Math.min(state.speedMax, state.speed + state.baseAccel * dt * (1 + state.difficulty * 2.2)) + dashBoost;
+    state.spawnInterval = Math.max(state.minInterval, 1.05 - state.time / 85);
+
+    state.score = Math.floor(state.time * 10 + collectedCoinScore);
+
+    player.invT = Math.max(0, player.invT - dt);
+    player.magnetT = Math.max(0, player.magnetT - dt);
+    player.dashT = Math.max(0, player.dashT - dt);
+    player.slideCooldown = Math.max(0, player.slideCooldown - dt);
+
+    // clouds
+    for (const c of state.clouds) {
+      c.x -= c.s * dt;
+      if (c.x < -140) {
+        c.x = VW() + 160;
+        c.y = 30 + rand()*180;
+        c.r = 18 + rand()*42;
+        c.s = 10 + rand()*24;
+      }
+    }
+    // background movement
+    for (const h of state.heli) {
+      h.x -= h.s * dt;
+      if (h.x < -120) { h.x = VW() + 120; h.y = 40 + rand() * 140; h.s = 22 + rand() * 34; }
+    }
+    for (const w of state.watch) {
+      w.x -= (state.speed * 0.18) * dt;
+      if (w.x < -220) { w.x = VW() + 150; w.w = 18 + rand()*24; w.h = 40 + rand()*70; }
+    }
+
+    // physics
+    player.vy += player.gravity * dt;
+    player.y += player.vy * dt;
+
+    if (player.y + currentPlayerH() >= gy) {
+      player.y = gy - currentPlayerH();
+      player.vy = 0;
+      player.onGround = true;
+      player.jumpsLeft = 2;
+    } else {
+      player.onGround = false;
+    }
+
+    // jump buffer
+    player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
+
+    // slide
+    if (player.slideHeld && player.slideCooldown <= 0) {
+      if (!player.sliding) {
+        player.sliding = true;
+        if (player.onGround) player.y = gy - player.slideH;
+        SFX.slide();
+      }
+    } else if (player.sliding) {
+      player.sliding = false;
+      if (player.onGround) player.y = gy - player.h;
+      player.slideCooldown = 0.05;
+    }
+
+    // jump execute
+    if (player.jumpBuffer > 0) {
+      const canJump = (player.onGround) || player.jumpsLeft > 0;
+      if (canJump) {
+        const wasAir = !(player.onGround);
+        if (!wasAir) {
+          player.vy = -player.jumpPower;
+          player.onGround = false;
+          player.jumpsLeft = 1;
+          SFX.jump();
+        } else if (player.jumpsLeft > 0) {
+          player.vy = -player.jumpPower * 0.92;
+          player.jumpsLeft -= 1;
+          SFX.doubleJump();
+        }
+        if (player.sliding) { player.sliding = false; player.slideHeld = false; }
+        player.jumpBuffer = 0;
+      }
+    }
+
+    // spawn
+    state.spawnTimer += dt;
+    if (state.spawnTimer >= state.spawnInterval) {
+      state.spawnTimer = 0;
+      spawnObstaclePack();
+    }
+
+    // move entities
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      obstacles[i].x -= state.speed * dt;
+      if (obstacles[i].x + obstacles[i].w < -80) obstacles.splice(i, 1);
+    }
+    for (let i = coins.length - 1; i >= 0; i--) {
+      coins[i].x -= state.speed * dt;
+      if (coins[i].x < -60) coins.splice(i, 1);
+    }
+    for (let i = items.length - 1; i >= 0; i--) {
+      items[i].x -= state.speed * dt;
+      if (items[i].x < -80) items.splice(i, 1);
+    }
+
+    // collisions
+    const pHit = playerHitbox();
+    if (player.invT <= 0) {
+      for (const ob of obstacles) {
+        const s = ob.shrink;
+        const ox = ob.x + s, oy = ob.y + s, ow = ob.w - s * 2, oh = ob.h - s * 2;
+        if (aabb(pHit.x, pHit.y, pHit.w, pHit.h, ox, oy, ow, oh)) { gameOver(); break; }
+      }
+    }
+
+    // coin pickup
+    const px = player.x + player.w * 0.5;
+    const py = player.y + currentPlayerH() * 0.5;
+    for (let i = coins.length - 1; i >= 0; i--) {
+      const c = coins[i];
+      const dx = c.x - px, dy = c.y - py;
+      if (dx*dx + dy*dy < (c.r + 18) * (c.r + 18)) {
+        collectedCoinScore += 5;
+        SFX.coin();
+        coins.splice(i, 1);
+      }
+    }
+
+    // particles (optional)
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= (1 - 1.8 * dt);
+      p.vy += 800 * dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // shake decay
+    state.shakeT = Math.max(0, state.shakeT - dt);
+    state.shakeAmp = Math.max(0, state.shakeAmp - 30 * dt);
+  }
+
+  // =========================
+  // Render (DAY Theme)
+  // =========================
+  function render() {
+    const W = VW(), H = VH();
+    const gy = groundY();
+
+    let sx = 0, sy = 0;
+    if (state.shakeT > 0) {
+      const a = state.shakeAmp * (state.shakeT);
+      sx = (rand() * 2 - 1) * a;
+      sy = (rand() * 2 - 1) * a;
+    }
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    ctx.translate(sx, sy);
+
+    // bright sky gradient
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, "#bfe9ff");
+    grad.addColorStop(0.55, "#e9f7ff");
+    grad.addColorStop(1, "#f6fbff");
+    ctx.fillStyle = grad;
+    ctx.fillRect(-50, -50, W + 100, H + 100);
+
+    // sun
+    drawSun(W * 0.86, H * 0.16, 46);
+
+    // clouds
+    for (const c of state.clouds) drawCloud(c.x, c.y, c.r);
+
+    // distant watchtowers
+    ctx.fillStyle = "rgba(20,55,45,0.10)";
+    for (const t of state.watch) {
+      ctx.fillRect(t.x, gy - t.h, t.w, t.h);
+      ctx.fillRect(t.x - 8, gy - t.h - 10, t.w + 16, 10);
+    }
+
+    // helicopters (faint)
+    for (const h of state.heli) drawHeli(h.x, h.y, 0.85);
+
+    // horizon
+    drawHorizon(0, gy - 22, W);
+
+    // ground
+    const groundGrad = ctx.createLinearGradient(0, gy, 0, H);
+    groundGrad.addColorStop(0, "#9fd28a");
+    groundGrad.addColorStop(1, "#6bb06a");
+    ctx.fillStyle = groundGrad;
+    ctx.fillRect(0, gy, W, H - gy);
+
+    // stripes
+    const tile = 40;
+    const off = (state.time * state.speed) % tile;
+    ctx.strokeStyle = "rgba(0,0,0,0.06)";
+    ctx.lineWidth = 2;
+    for (let x = -tile; x < W + tile; x += tile) {
+      ctx.beginPath();
+      ctx.moveTo(x - off, gy);
+      ctx.lineTo(x - off, H);
+      ctx.stroke();
+    }
+
+    // coins/items/obstacles
+    for (const c of coins) drawDogTag(c.x, c.y, c.r);
+    for (const it of items) drawItem(it);
+    for (const ob of obstacles) drawObstacle(ob);
+
+    // player (draw even in menu as idle position)
+    const ph = currentPlayerH();
+    const pImg = SPRITES.player;
+    if (imgReady(pImg)) ctx.drawImage(pImg, player.x, player.y || (gy - ph), player.w, ph);
+    else { ctx.fillStyle = "rgba(50,140,85,0.92)"; roundRect(player.x, player.y || (gy - ph), player.w, ph, 12); ctx.fill(); }
+
+    // UI text
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "rgba(0,30,40,0.92)";
+    ctx.font = "bold 18px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+    ctx.fillText(`DRILL FIELD  SCORE  ${state.score}`, 14, 28);
+
+    ctx.fillStyle = "rgba(0,30,40,0.70)";
+    ctx.font = "14px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+    const bgmLabel = BGM.enabled ? `ON (track ${BGM.index + 1}, vol ${Math.round(BGM.volume*100)}%)` : "OFF";
+    ctx.fillText(`BEST ${state.high}   SPEED ${Math.floor(state.speed)}   SFX ${muted ? "OFF" : "ON"}   BGM ${bgmLabel}`, 14, 48);
+
+    // GameOver overlay text
+    if (mode === "play" && state.gameOver) {
+      ctx.fillStyle = "rgba(0,0,0,0.35)";
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.fillStyle = "rgba(255,255,255,0.96)";
+      ctx.font = "800 34px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+      ctx.textAlign = "center";
+      // ✅ 문구 변경
+      ctx.fillText("아 또 홍창났다", W * 0.5, H * 0.44);
+
+      ctx.font = "18px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+      ctx.fillText(`SCORE: ${state.score}   |   BEST: ${state.high}`, W * 0.5, H * 0.44 + 36);
+
+      ctx.fillStyle = "rgba(255,255,255,0.84)";
+      ctx.font = "16px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+      ctx.fillText("R 키로 재시작 / C 키로 캐릭터 선택", W * 0.5, H * 0.44 + 66);
+      ctx.textAlign = "left";
+    }
+
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  }
+
+  // =========================
+  // Drawing helpers
+  // =========================
+  function drawSun(x, y, r) {
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r * 2.3);
+    g.addColorStop(0, "rgba(255,230,120,0.95)");
+    g.addColorStop(0.45, "rgba(255,230,120,0.35)");
+    g.addColorStop(1, "rgba(255,230,120,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 2.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(255,220,80,0.95)";
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawCloud(x, y, r) {
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, r*1.6, r*0.8, 0, 0, Math.PI*2);
+    ctx.ellipse(x - r*1.0, y + r*0.1, r*1.0, r*0.7, 0, 0, Math.PI*2);
+    ctx.ellipse(x + r*1.0, y + r*0.15, r*1.1, r*0.75, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(0,0,0,0.05)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  function drawHorizon(x, y, w) {
+    ctx.strokeStyle = "rgba(0,0,0,0.10)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w, y);
+    ctx.stroke();
+  }
+
+  function drawHeli(x, y, s=1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.fillStyle = "rgba(0,0,0,0.10)";
+    roundRect(-36, -10, 72, 20, 8); ctx.fill();
+    ctx.fillRect(28, -4, 44, 8);
+    ctx.fillRect(-50, -22, 100, 4);
+    ctx.fillRect(-24, 12, 48, 3);
+    ctx.restore();
+  }
+
+  function drawDogTag(x, y, r) {
+    ctx.fillStyle = "rgba(255,235,120,0.95)";
+    roundRect(x - r*1.2, y - r, r*2.4, r*2, 6); ctx.fill();
+    ctx.fillStyle = "rgba(0,0,0,0.16)";
+    ctx.beginPath();
+    ctx.arc(x - r*0.6, y - r*0.2, r*0.25, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  function drawItem(it) {
+    const col = it.type === "shield" ? "rgba(120,210,255,0.95)"
+              : it.type === "magnet" ? "rgba(170,255,170,0.95)"
+              : "rgba(255,140,220,0.95)";
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(it.x, it.y, it.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    ctx.font = "bold 12px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const label = it.type === "shield" ? "A" : it.type === "magnet" ? "M" : "S";
+    ctx.fillText(label, it.x, it.y + 1);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+  }
+
+  function drawObstacle(ob) {
+    let img = null;
+    if (ob.type === 0) img = SPRITES.mine;
+    if (ob.type === 1) img = SPRITES.drum;
+    if (ob.type === 2) img = SPRITES.drone;
+
+    if (imgReady(img)) {
+      ctx.drawImage(img, ob.x, ob.y, ob.w, ob.h);
+      return;
+    }
+
+    if (ob.type === 0) {
+      ctx.fillStyle = "rgba(220,60,60,0.90)";
+      roundRect(ob.x, ob.y, ob.w, ob.h, 10); ctx.fill();
+    } else if (ob.type === 1) {
+      ctx.fillStyle = "rgba(200,55,55,0.92)";
+      roundRect(ob.x, ob.y, ob.w, ob.h, 10); ctx.fill();
+    } else {
+      ctx.fillStyle = "rgba(255,120,120,0.90)";
+      roundRect(ob.x, ob.y, ob.w, ob.h, 8); ctx.fill();
+    }
+  }
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w/2, h/2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+})();
+</script>
+</body>
+</html>
